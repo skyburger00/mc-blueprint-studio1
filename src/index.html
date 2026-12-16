@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MC Blueprint Studio - マインクラフト設計アプリ</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 29,9 16,16 3,9' fill='%2379C05A'/%3E%3Cpolygon points='16,2 23,5.5 16,9 9,5.5' fill='%238ED46E'/%3E%3Cpolygon points='3,9 16,16 16,30 3,23' fill='%23866043'/%3E%3Cpolygon points='16,16 29,9 29,23 16,30' fill='%236A4A31'/%3E%3Cpolygon points='3,9 16,16 16,20.5 12,18.5 12,20 8,17.5 8,15.5 3,13' fill='%235DA340'/%3E%3Cpolygon points='16,16 29,9 29,13.5 25,15.5 25,17.5 21,19.5 21,17.5 16,20.5' fill='%234A8532'/%3E%3Cpath d='M16,2 L29,9 L29,23 L16,30 L3,23 L3,9 Z' fill='none' stroke='%231E293B' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダーバー -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-cube" aria-hidden="true"></span>
+        <div>
+          <h1>MC Blueprint Studio</h1>
+          <span class="brand-sub">マインクラフト建築設計 &amp; テストプレイ</span>
+        </div>
+      </div>
+
+      <div class="mode-switch" role="tablist" aria-label="表示モード">
+        <button id="btn-mode-design" class="mode-btn active" type="button">設計モード</button>
+        <button id="btn-mode-play" class="mode-btn" type="button">テストプレイ</button>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="action-group">
+          <button id="btn-undo" class="icon-btn undo-btn" title="直前の操作を取り消す (Ctrl+Z)">↩ 戻す</button>
+          <button id="btn-redo" class="icon-btn" title="やり直す (Ctrl+Y)">↪ やり直す</button>
+        </div>
+
+        <div class="action-group">
+          <button id="btn-mirror-x" class="toggle-btn" title="X軸で左右対称に配置">対称 X</button>
+          <button id="btn-mirror-z" class="toggle-btn" title="Z軸で前後対称に配置">対称 Z</button>
+        </div>
+
+        <div class="action-group">
+          <button id="btn-edges" class="toggle-btn active" title="ブロックの1マス境界線を表示">境界線</button>
+          <button id="btn-grid" class="toggle-btn active" title="床グリッドを表示">グリッド</button>
+        </div>
+
+        <div class="action-group">
+          <button id="btn-tex-pack" class="toggle-btn" title="マイクラ公式(.jar)またはリソースパック(.zip)を読み込む (Shift+クリックで標準と切替)">テクスチャ</button>
+          <input id="file-tex-pack" type="file" accept=".zip,.jar" hidden />
+          <button id="btn-sample" class="icon-btn" title="サンプルの家をロード">サンプル家</button>
+          <button id="btn-clear" class="icon-btn danger" title="全ブロックを消去">全消去</button>
+          <button id="btn-export" class="icon-btn" title="設計データをJSON保存">保存</button>
+          <button id="btn-import" class="icon-btn" title="JSON設計データを読み込み">読込</button>
+          <input id="file-import" type="file" accept=".json" hidden />
+        </div>
+      </div>
+    </header>
+
+    <!-- メインワークスペース -->
+    <div class="workspace">
+      <!-- 左パネル: ツール & カテゴリ別ブロックパレット -->
+      <aside class="panel left-panel">
+        <section class="panel-section">
+          <h2 class="panel-title">建築ツール</h2>
+          <div class="tool-grid" id="tool-list">
+            <button class="tool-btn active" data-tool="place" title="ブロック配置 (B)">
+              <span class="tool-key">B</span>
+              <span class="tool-name">配置</span>
+            </button>
+            <button class="tool-btn" data-tool="erase" title="ブロック削除 (E)">
+              <span class="tool-key">E</span>
+              <span class="tool-name">削除</span>
+            </button>
+            <button class="tool-btn" data-tool="box" title="ボックス配置・削除・縦(Y)横(X/Z)伸ばし (L)">
+              <span class="tool-key">L</span>
+              <span class="tool-name">ボックス</span>
+            </button>
+            <button class="tool-btn" data-tool="paint" title="既存ブロックを塗り替え (P)">
+              <span class="tool-key">P</span>
+              <span class="tool-name">塗り替え</span>
+            </button>
+            <button class="tool-btn" data-tool="pick" title="ブロックをスポイト取得 (I)">
+              <span class="tool-key">I</span>
+              <span class="tool-name">スポイト</span>
+            </button>
+          </div>
+          <p id="tool-hint" class="hint-text">左クリックで配置 / 右クリックで削除 / 右ドラッグで回転</p>
+        </section>
+
+        <section class="panel-section palette-section">
+          <div class="panel-header-row">
+            <h2 class="panel-title">ブロック目次</h2>
+            <span id="selected-block-badge" class="selected-badge">
+              <img id="selected-block-icon" class="badge-icon" alt="" />
+              <span id="selected-block-name">石レンガ</span>
+            </span>
+          </div>
+
+          <!-- カテゴリ目次ボタン（10カテゴリ・5列×2行） -->
+          <div id="category-tabs" class="category-tabs" role="tablist" aria-label="ブロックカテゴリ"></div>
+
+          <!-- ブロック検索（全カテゴリ横断・ひらがな対応フィルタ） -->
+          <div class="palette-search-row">
+            <input id="block-search" type="search" placeholder="検索 (ひらがなOK: つち, かいだん, さくら)..." autocomplete="off" />
+          </div>
+
+          <div id="block-palette" class="palette-grid" aria-label="ブロックパレット"></div>
+
+          <!-- 「自作」カテゴリ選択時のみ表示するカスタム色追加フォーム -->
+          <form id="custom-color-form" class="custom-color-form hidden">
+            <div class="custom-form-title">オリジナル色ブロックを追加</div>
+            <div class="custom-form-row">
+              <input id="custom-color-picker" type="color" value="#4FD1C5" aria-label="ブロックの色" />
+              <input id="custom-color-name" type="text" placeholder="名前 (例: ミント)" maxlength="18" />
+              <button type="submit" class="primary-btn">追加</button>
+            </div>
+          </form>
+        </section>
+      </aside>
+
+      <!-- 中央 3D ビューポート -->
+      <main class="viewport-wrap">
+        <canvas id="gl-canvas"></canvas>
+
+        <!-- 設計モード用 カメラショートカット & 感度 -->
+        <div id="camera-controls" class="viewport-top-right">
+          <label class="sens-pill" title="視点操作の感度を調整">
+            <span>感度</span>
+            <input id="design-sens-slider" type="range" min="0.2" max="3.0" step="0.1" value="1.0" />
+            <span id="design-sens-value">1.0x</span>
+          </label>
+          <button id="btn-cam-iso" class="overlay-btn" title="斜め俯瞰に戻す">標準視点</button>
+          <button id="btn-cam-top" class="overlay-btn" title="真上から見下ろす">真上</button>
+          <button id="btn-cam-front" class="overlay-btn" title="正面から見る">正面</button>
+        </div>
+
+        <!-- テストプレイモード用HUD -->
+        <div id="play-hud" class="play-hud hidden">
+          <div class="play-top-stack">
+            <div class="play-banner">
+              <span class="play-badge">テストプレイ中</span>
+              <span class="play-help">WASD: 移動 / Space: 跳ぶ / E: 開閉 / F: 飛行 / Z: 戻す / Esc: カーソル</span>
+              <label class="sens-pill compact" title="視点移動の感度を調整">
+                <span>感度</span>
+                <input id="play-sens-slider" type="range" min="0.2" max="3.0" step="0.1" value="1.0" />
+                <span id="play-sens-value">1.0x</span>
+              </label>
+              <button id="btn-play-undo" class="overlay-btn small" title="間違えて消した・置いた操作を戻す (Z / Ctrl+Z)">↩ 戻す</button>
+              <button id="btn-toggle-fly" class="overlay-btn small">歩行モード</button>
+              <button id="btn-exit-play" class="overlay-btn small accent">設計へ戻る</button>
+            </div>
+            <div id="play-lock-prompt" class="play-lock-prompt hidden">
+              <strong>カーソル操作中</strong> — 3D画面をクリックでドラッグ不要の視点操作を再開（<code>Esc</code>でカーソルに戻る）
+            </div>
+          </div>
+          <div class="crosshair" aria-hidden="true"></div>
+        </div>
+
+        <!-- 座標・ボックス状態表示 -->
+        <div class="viewport-bottom-left">
+          <div id="coord-display" class="status-pill">座標: --</div>
+          <div id="box-status" class="status-pill accent hidden"></div>
+        </div>
+
+        <!-- マイクラ風ホットバー (1〜9) -->
+        <div id="hotbar" class="hotbar" aria-label="クイックホットバー"></div>
+      </main>
+
+      <!-- 右パネル: Yレイヤー設計図 & 資材リスト -->
+      <aside class="panel right-panel">
+        <section class="panel-section">
+          <div class="panel-header-row">
+            <h2 class="panel-title">階層スライス &amp; 2D設計図</h2>
+            <button id="btn-layer-all" class="mini-btn" title="すべての高さを表示">全層表示</button>
+          </div>
+
+          <div class="layer-control">
+            <label for="layer-slider">表示上限 Y = <strong id="layer-value">63</strong></label>
+            <input id="layer-slider" type="range" min="0" max="63" value="63" />
+          </div>
+
+          <div class="layer-control">
+            <label for="blueprint-y-slider">2D設計図の層 Y = <strong id="blueprint-y-value">1</strong></label>
+            <input id="blueprint-y-slider" type="range" min="0" max="63" value="1" />
+          </div>
+
+          <div class="blueprint-wrap">
+            <canvas id="blueprint-canvas" width="256" height="256"></canvas>
+            <p class="hint-text">2D図面をクリックしても編集できます（左:配置 / 右:削除）</p>
+          </div>
+        </section>
+
+        <section class="panel-section materials-section">
+          <div class="panel-header-row">
+            <h2 class="panel-title">必要ブロック数</h2>
+            <span id="total-blocks" class="count-pill">0 個</span>
+          </div>
+          <div id="dimensions-display" class="dimensions-row">サイズ: 0 × 0 × 0</div>
+          <div id="material-list" class="material-list"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- 本家テクスチャ / リソースパック読込ガイドモーダル -->
+  <div id="tex-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tex-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="tex-modal-title">マイクラ公式テクスチャ / リソースパック読込</h2>
+          <span id="tex-modal-status" class="modal-status">現在: 標準ドット絵</span>
+        </div>
+        <button id="btn-tex-modal-close" class="modal-close" type="button" aria-label="閉じる">×</button>
+      </div>
+
+      <div id="tex-dropzone" class="tex-dropzone">
+        <p class="dropzone-main"><strong>.jar</strong> または <strong>.zip</strong> ファイルをここにドラッグ＆ドロップ</p>
+        <div class="dropzone-actions">
+          <button id="btn-tex-choose" class="primary-btn" type="button">ファイルを選択 (.jar / .zip)</button>
+          <button id="btn-tex-reset" class="icon-btn hidden" type="button">標準ドット絵に戻す</button>
+        </div>
+      </div>
+
+      <div class="tex-guide">
+        <h3>📖 Java版 Minecraft の公式テクスチャを読み込む手順（Windows）</h3>
+        <ol class="guide-steps">
+          <li>
+            下のフォルダパスをコピーします：
+            <div class="path-copy-row">
+              <code id="mc-versions-path">%APPDATA%\.minecraft\versions</code>
+              <button id="btn-copy-mc-path" class="mini-btn" type="button">コピー</button>
+            </div>
+          </li>
+          <li>上の <strong>「ファイルを選択」</strong> ボタンを押し、開いた画面上部のアドレスバーに貼り付けて <strong>Enter</strong> を押します。</li>
+          <li>最新バージョンのフォルダ（例: <code>1.21.4</code> など）を開き、中にある <strong><code>バージョン名.jar</code></strong> を選ぶと本家テクスチャに切り替わります！</li>
+        </ol>
+
+        <div class="guide-sub">
+          <strong>Mac の場合:</strong> Finder の「フォルダへ移動 (⌘+Shift+G)」で <code>~/Library/Application Support/minecraft/versions</code> を開いて <code>.jar</code> を選択してください。<br />
+          <strong>リソースパックをお持ちの方:</strong> お手元の <code>.zip</code> ファイルをそのまま選択・ドロップするだけで適用されます。
+        </div>
+
+        <p class="guide-note">
+          🔒 選んだファイルはお使いのブラウザ内だけで処理され、外部サーバーへ送信・保存されることは一切ありません。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
