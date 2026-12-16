@@ -155,6 +155,17 @@ const EXACT_SPEC = {
   '模様入りの凝灰岩': { top: 'chiseled_tuff_top.png', side: 'chiseled_tuff.png', bottom: 'chiseled_tuff_top.png' },
   '模様入りの凝灰岩レンガ': { top: 'chiseled_tuff_bricks_top.png', side: 'chiseled_tuff_bricks.png', bottom: 'chiseled_tuff_bricks_top.png' },
   '方解石': { all: 'calcite.png' },
+  '方解石の柱': { top: ['calcite_pillar_top.png', 'calcite.png'], side: ['calcite_pillar.png', 'calcite_pillar_side.png'], bottom: ['calcite_pillar_top.png', 'calcite.png'] },
+  '磨かれた方解石': { all: ['polished_calcite.png'] },
+  '磨かれた方解石レンガ': { all: ['polished_calcite_bricks.png', 'calcite_bricks.png'] },
+  '模様入りのソウルシェール': { all: ['chiseled_soul_shale.png', 'soul_shale.png'] },
+  // 雪・氷アップデート (Java 26.4)
+  '雪レンガ': { all: ['snow_bricks.png'] },
+  '氷塊レンガ': { all: ['packed_ice_bricks.png', 'ice_bricks.png'] },
+  '模様入りの氷塊': { all: ['chiseled_packed_ice.png', 'chiseled_ice.png'] },
+  '脆い氷': { all: ['brittle_ice.png', 'brittle_ice_0.png', 'fragile_ice.png', 'frosted_ice_0.png'] },
+  '氷晶': { all: ['ice_crystal.png', 'frost_crystal.png', 'icicle_crystal.png', 'ice_cluster.png'] },
+  'つらら': { all: ['icicle.png', 'icicle_tip.png', 'icicle_down_tip.png', 'icicle_up_tip.png', 'pointed_ice.png'] },
   '玄武岩': { top: 'basalt_top.png', side: 'basalt_side.png', bottom: 'basalt_top.png' },
   '磨かれた玄武岩': { top: 'polished_basalt_top.png', side: 'polished_basalt_side.png', bottom: 'polished_basalt_top.png' },
   '滑らかな玄武岩': { all: 'smooth_basalt.png' },
@@ -410,9 +421,25 @@ function getCopperPrefix(name) {
   return '';
 }
 
-function normalizeEntry(entry) {
+function normalizeEntry(entry, availableSet = null) {
   if (!entry) return null;
+  if (Array.isArray(entry)) {
+    for (const item of entry) {
+      const n = normalizeEntry(item, availableSet);
+      if (n && (!availableSet || availableSet.has(n.file))) return n;
+    }
+    return null;
+  }
   return typeof entry === 'string' ? { file: entry } : entry;
+}
+
+function findFileByKeywords(availableSet, requiredWords, excludeWords = []) {
+  for (const fname of availableSet) {
+    if (requiredWords.every(w => fname.includes(w)) && excludeWords.every(w => !fname.includes(w))) {
+      return fname;
+    }
+  }
+  return null;
 }
 
 function hasFile(availableSet, entry) {
@@ -430,14 +457,14 @@ export function resolveMinecraftTextureSpec(name, availableSet) {
   const pack = (spec) => {
     if (!spec) return null;
     if (spec.all) {
-      const e = normalizeEntry(spec.all);
+      const e = normalizeEntry(spec.all, availableSet);
       if (hasFile(availableSet, e)) return { top: e, side: e, bottom: e, front: e };
       return null;
     }
-    const side = normalizeEntry(spec.side);
-    const top = normalizeEntry(spec.top) || side;
-    const bottom = normalizeEntry(spec.bottom) || top;
-    const front = normalizeEntry(spec.front) || side;
+    const side = normalizeEntry(spec.side, availableSet);
+    const top = normalizeEntry(spec.top, availableSet) || side;
+    const bottom = normalizeEntry(spec.bottom, availableSet) || top;
+    const front = normalizeEntry(spec.front, availableSet) || side;
     if (side && hasFile(availableSet, side)) {
       return {
         top: hasFile(availableSet, top) ? top : side,
@@ -602,6 +629,26 @@ export function resolveMinecraftTextureSpec(name, availableSet) {
         const r = pack(EXACT_SPEC[`${stem}ブロック`]);
         if (r) return r;
       }
+    }
+  }
+
+  // 8. 26.4以降の新ブロック向けキーワード自動探索フォールバック（雪・氷・方解石・ソウルシェール等）
+  const keywordFallbacks = [
+    ['雪レンガ', ['snow', 'brick']],
+    ['氷塊レンガ', ['ice', 'brick']],
+    ['模様入りの氷塊', ['chiseled', 'ice']],
+    ['脆い氷', ['brittle', 'ice']],
+    ['氷晶', ['ice', 'crystal']],
+    ['つらら', ['icicle']],
+    ['方解石の柱', ['calcite', 'pillar']],
+    ['磨かれた方解石レンガ', ['calcite', 'brick']],
+    ['磨かれた方解石', ['polished', 'calcite']],
+    ['ソウルシェール', ['soul_shale']],
+  ];
+  for (const [jpKey, words] of keywordFallbacks) {
+    if (name.includes(jpKey)) {
+      const found = findFileByKeywords(availableSet, words, ['particle']);
+      if (found) return pack({ all: found });
     }
   }
 
